@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>Floor 31 castle view builder</title>
-<!-- Takes docs/demos/floor-031/castle-view.webp, what the great window of the guest room by the north gate shows, from the scene as the page shows it. See README.md. ai_assisted: true -->
+<!-- Takes docs/demos/floor-031/castle-view.webp and castle-view-night.webp, what the great window of the guest room by the north gate shows, from the scene as the page shows it. See README.md. ai_assisted: true -->
 <style>body{margin:16px;font:14px/1.5 system-ui}canvas{position:fixed;inset:0;visibility:hidden}img{max-width:100%}</style>
-<button id="go" disabled>Take and download castle-view.webp</button><pre id="log">Loading the scene...</pre><canvas id="c"></canvas>
+<button id="go" disabled>Take and download both pictures</button><pre id="log">Loading the scene...</pre><canvas id="c"></canvas>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -11,10 +11,11 @@ import { VIEW } from '../../../docs/demos/floor-031/rooms/lodgings.js';
 const FROM = [14, 16, -76]; const TURN = 0.05; const WIDE = 2048; const STRIPS = 128;   // where the camera stands in the town, and how far west of north it looks, so that the citadel is in the middle; pixels; the picture is taken in narrow strips, side by side
 const button = document.getElementById('go'); const log = document.getElementById('log');
 const viewer = startFloor31Viewer(document.getElementById('c')); await viewer.ready;
-viewer.setStoryTime('morning'); const mine = viewer.getCamera(); const controls = viewer.getControls(); controls.enabled = false; viewer.setBeforeFrame(() => { mine.position.set(...FROM); mine.lookAt(FROM[0], FROM[1], FROM[2] - 50); });   // near things are built, the sun is set
+const mine = viewer.getCamera(); const controls = viewer.getControls(); controls.enabled = false; viewer.setBeforeFrame(() => { mine.position.set(...FROM); mine.lookAt(FROM[0], FROM[1], FROM[2] - 50); });   // near things are built, the sun is set
 
 /** A cylinder round the camera: x = the angle, y = the slope (up / along the ground), see `VIEW`. */
-window.build = async function build(quality = 0.86) {
+window.build = async function build(part = 'morning', quality = 0.86) {
+  viewer.setStoryTime(part); await new Promise((done) => setTimeout(done, 4000));   // sun, moon and shadows take their places
   const renderer = viewer.getRenderer(); const scene = viewer.getScene(); const high = Math.max(VIEW.up, -VIEW.down); const perSlope = WIDE / VIEW.wide; const tall = Math.round(2 * high * perSlope); const strip = WIDE / STRIPS;
   const out = Object.assign(document.createElement('canvas'), { width: WIDE, height: Math.round((VIEW.up - VIEW.down) * perSlope) }); const pen = out.getContext('2d');
   const camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(high)), strip / tall, 0.5, mine.far); camera.position.set(...FROM);
@@ -25,6 +26,6 @@ window.build = async function build(quality = 0.86) {
   renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false);
   return new Promise((done) => out.toBlob(done, 'image/webp', quality));
 };
-button.addEventListener('click', async () => { const blob = await window.build(); Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'castle-view.webp' }).click(); log.textContent += `\n${Math.round(blob.size / 1024)} KB`; });
+button.addEventListener('click', async () => { for (const [part, download] of [['morning', 'castle-view.webp'], ['night', 'castle-view-night.webp']]) { const blob = await window.build(part); Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download }).click(); log.textContent += `\n${download}: ${Math.round(blob.size / 1024)} KB`; } });
 setTimeout(() => { button.disabled = false; window.ready = true; log.textContent += '\nReady.'; }, 3000);
 </script>

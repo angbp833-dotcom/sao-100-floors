@@ -597,7 +597,8 @@ export function createInterior(id, material, combat, variant = 0) {
     id, scene, view: room.view, door: room.door, closed: !!room.closed, ways: room.ways ?? [], steps: room.steps ?? [], autos: room.autos ?? [], machine,
     /** Night outside: the windows go dark, and so does the light that falls in by them. `dark`: 0 to 1. */
     setNight(dark) {
-      for (const name of ['daylight', 'leaded', 'vista']) { const m = own.get(name); if (!m) continue; m.userData.day ??= m.color.clone(); m.color.copy(m.userData.day).multiply(NIGHT_GLASS.setRGB(1 - dark * 0.93, 1 - dark * 0.9, 1 - dark * 0.8)); }
+      const vista = own.get('vista'); if (vista) { const views = vista.userData.views ??= { day: vista.map, tint: vista.color.clone() }; const part = dark > 0.5 ? 'night' : 'day'; vista.map = views[part] ??= keep(vistaTexture(part)); vista.color.copy(views.tint).multiplyScalar(part === 'night' ? 2 : 1); }   // the citadel has a picture of its own for the night, fetched when it is needed; brighter than taken, or it is black beside the candles
+      for (const name of ['daylight', 'leaded']) { const m = own.get(name); if (!m) continue; m.userData.day ??= m.color.clone(); m.color.copy(m.userData.day).multiply(NIGHT_GLASS.setRGB(1 - dark * 0.93, 1 - dark * 0.9, 1 - dark * 0.8)); }
       for (const one of flicker) if (one.light.color.getHex() === DAY_LAMP) one.dim = 1 - dark * 0.9;
       if (room.light) return;   // made for one hour only, as the guest room of the inn
       scene.traverse((object) => { if (object.isHemisphereLight) object.intensity = room.sky[2] * (1 - dark * 0.5); });

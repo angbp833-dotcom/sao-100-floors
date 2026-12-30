@@ -63,9 +63,9 @@ const SUITE = { w: 9, d: 7.2, h: 3.7 };
 /** What the great window shows: the citadel over the water, a picture taken in this very world from (14, 16, -76) by floors/floor-031/tools/build_castle_view.html. It lies on a cylinder:
  * x = the angle (`wide` radians in all), y = the slope from `down` to `up`. `at`: from where in the room it is true; `far`: metres to the citadel. */
 export const VIEW = { wide: 1.92, down: -0.56, up: 0.78, at: [1.75, 1.6, -3.6], far: 55 };
-const VIEW_PICTURE = new URL('../castle-view.webp', import.meta.url);
-export function vistaTexture() {
-  const texture = new THREE.TextureLoader().load(VIEW_PICTURE.href, undefined, undefined, () => console.warn('Floor 31: the view from the guest room did not load.'));
+const VIEW_PICTURES = { day: new URL('../castle-view.webp', import.meta.url), night: new URL('../castle-view-night.webp', import.meta.url) };
+export function vistaTexture(part = 'day') {
+  const texture = new THREE.TextureLoader().load(VIEW_PICTURES[part].href, undefined, undefined, () => console.warn('Floor 31: the view from the guest room did not load.'));
   texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8; texture.wrapS = THREE.MirroredRepeatWrapping; return texture;   // past its edges, seen only aslant, more wall
 }
 /** The pane shows what lies behind it along the line of sight, so the citadel moves behind the bars as one walks; no more to draw than a picture. */
