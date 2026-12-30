@@ -34,6 +34,9 @@ export const MEETING = {
   camp: { player: inCamp(2.3, 0.1), way: [inCamp(5.5, -7), inCamp(4.2, -1.6), inCamp(3.9, -0.9)] },
 };
 
+/** Where one stands in the morning and what one looks at; the camera behind it has room there, clear of the beds and their curtains. */
+export const WAKE = { fortress: { x: -0.6, z: -1.2, to: { x: 1.75, z: -3.6 } }, slum: { x: 0.1, z: 0.4, to: { x: 0, z: 3.3 } } };
+
 /** Lin Mo, after the trophy. */
 const LIN = '林默：';
 export const LIN_MO_SAYS = {

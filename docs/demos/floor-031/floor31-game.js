@@ -31,7 +31,7 @@ import { createFootShadow, createWalker } from './quests/walker.js';
 import { strideOf, walkPose } from './quests/moves.js';
 import { createNight, PRIZE } from './quests/night-visit.js';
 import { LIKED_BY, SIDES } from './quests/factions.js';
-import { CAMP_REACH, CAMP_REST, lodgingOfRoom, MEETING } from './quests/lodging.js';
+import { CAMP_REACH, CAMP_REST, lodgingOfRoom, MEETING, WAKE } from './quests/lodging.js';
 import { BACK, GATE_LINES, gateFor, goesIn, GUARDS, HOST, PASS, visitPrompt } from './quests/castle-gate.js';
 import { createFireGlow } from './assets/landscape/night-camp.js';
 import { NOTICES, turnTo } from './quests/notices.js';
@@ -572,7 +572,7 @@ export async function startFloor31Game(viewer, {
       else if (e.type === 'upstairs') toRoom(upstairs, 'inn-upstairs', lieDown);
       else if (e.type === 'bed') goThrough(lieDown);
       else if (e.type === 'outside') { const { door } = room; goThrough(() => goOutside(door)); }
-      else if (e.type === 'wake') { if (room) goThrough(() => guests.clear()); else guests.clear(); }
+      else if (e.type === 'wake') { if (room) goThrough(() => { guests.clear(); getUp(WAKE[night.lodging]); }); else guests.clear(); }
       else if (e.type === 'landing') toRoom(landing, 'guest-room', emitState);
       else if (e.type === 'downstairs') toRoom(inn, 'inn-upstairs', emitState);
       else if (e.type === 'open') letIn(e);
@@ -581,6 +581,7 @@ export async function startFloor31Game(viewer, {
     if (!events.length) return;
     emitState(); nextLook = 0;
   }
+  function getUp({ x, z, to }) { Object.assign(position, ground.near(x, z, position.y, 0.8) ?? {}); heading = Math.atan2(to.x - position.x, to.z - position.z); look.yaw = heading + Math.PI + BESIDE; look.pitch = 0.1; look.distance = CAMERA.room; turnedAt = -Infinity; settled = false; }
   /** A cut, as in a film: the player stands in the middle of the room and looks at the door that opens. */
   const machineOf = () => room?.interior.machine;
   function letIn({ side, at }) {
