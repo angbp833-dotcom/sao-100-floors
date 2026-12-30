@@ -27,7 +27,7 @@ test('The mark of Lin Mo stays with him while he walks', () => {
 // 2026-12-30: a second `CLOSE` inside startFloor31Game (metres, of the small map) hid the first one (radians, of the camera in a duel), and the camera swung round to the side.
 test('No constant of floor31-game.js is hidden by a second one of the same name', () => {
   const twice = (text) => { const outer = new Set([...text.matchAll(/^const ([A-Z][A-Z_0-9]*)\b/gm)].map(([, name]) => name)); return [...text.matchAll(/^\s+.*?\b(?:const|let) ([A-Z][A-Z_0-9]*)\b/gm)].map(([, name]) => name).filter((name) => outer.has(name)); };
-  assert.deepEqual(twice('const NEAR = 1;\nfunction f() {\n  const NEAR = 2;\n}'), ['NEAR']); assert.deepEqual(twice(readFileSync(new URL(`${D}floor31-game.js`, import.meta.url), 'utf8')), []);
+  assert.deepEqual(twice('const NEAR = 1;\nfunction f() {\n  const NEAR = 2;\n}'), ['NEAR']); assert.deepEqual(twice(readFileSync(new URL(`${D}floor31-game.js`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')), []);   // 2026-12-30: a fresh checkout on Windows has CRLF, which hid the indents from the check and made it name every constant
 });
 test('After the night every side one can still join has its own mark, and the player chooses which one the arrow follows', () => {
   const offers = [{ side: 'order', room: 'garrison-hall', step: 'officer', goal: 'a' }, { side: 'merchants', room: 'greystone-inn', step: 'bar', goal: 'b' }]; const goals = goalsOf({ ...start, outcome: 'honorable', night: { offers, target: offers[0], goal: 'a' } });
