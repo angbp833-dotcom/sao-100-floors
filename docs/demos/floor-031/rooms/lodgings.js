@@ -60,11 +60,24 @@ function drawBunk(kit) {
 
 const SUITE = { w: 9, d: 7.2, h: 3.7 };
 
-/** What the great window shows: the citadel over the town wall, a picture taken in this very world from (24, 14, -66). */
+/** What the great window shows: the citadel over the water, a picture taken in this very world from (14, 16, -76) by floors/floor-031/tools/build_castle_view.html. It lies on a cylinder:
+ * x = the angle (`wide` radians in all), y = the slope from `down` to `up`. `at`: from where in the room it is true; `far`: metres to the citadel. */
+export const VIEW = { wide: 1.92, down: -0.56, up: 0.78, at: [1.75, 1.6, -3.6], far: 55 };
 const VIEW_PICTURE = new URL('../castle-view.webp', import.meta.url);
 export function vistaTexture() {
   const texture = new THREE.TextureLoader().load(VIEW_PICTURE.href, undefined, undefined, () => console.warn('Floor 31: the view from the guest room did not load.'));
-  texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8; return texture;
+  texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8; texture.wrapS = THREE.MirroredRepeatWrapping; return texture;   // past its edges, seen only aslant, more wall
+}
+/** The pane shows what lies behind it along the line of sight, so the citadel moves behind the bars as one walks; no more to draw than a picture. */
+export function deepen(material) {
+  const n = (value) => value.toFixed(4); const [x, y, z] = VIEW.at;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPane;').replace('#include <project_vertex>', '#include <project_vertex>\nvPane = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPane;').replace('#include <map_fragment>', `
+      vec3 way = vPane - cameraPosition; vec3 there = cameraPosition + way * ((${n(z - VIEW.far)} - cameraPosition.z) / min(way.z, -1e-4)) - vec3(${n(x)}, ${n(y)}, ${n(z)});
+      diffuseColor *= texture2D(map, vec2(0.5 + atan(there.x, -there.z) / ${n(VIEW.wide)}, (there.y / length(there.xz) - ${n(VIEW.down)}) / ${n(VIEW.up - VIEW.down)}));`);
+  };
+  return material;
 }
 
 /** Bed with posts, a canopy and curtains; along z, head at -z. */
@@ -89,8 +102,8 @@ function drawSuite(kit) {
   inside(kit, SUITE, 'back', (on) => {
     const at = 1.75; const wide = 1.12; const low = 0.72; const tall = 2.15;
     for (const i of [-1, 0, 1]) {
-      const x = at + i * (wide + 0.16); const top = tall + (i ? 0 : 0.22); const g = new THREE.PlaneGeometry(wide, top); const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, (i + 1 + uv.getX(k)) / 3, 0.02 + uv.getY(k) * (top / 2.42));
-      kit.push('vista', g, [x, low + top / 2, 0.035]);
+      const x = at + i * (wide + 0.16); const top = tall + (i ? 0 : 0.22);
+      kit.push('vista', new THREE.PlaneGeometry(wide, top), [x, low + top / 2, 0.035]);
       for (const s of [-1, 1]) on.box('stone', [0.14, top + 0.12, 0.3], x + s * (wide / 2 + 0.07), low + top / 2, 0.15);
       on.box('stone', [wide + 0.28, 0.22, 0.3], x, low + top + 0.11, 0.15);
       for (const s of [-1, 1]) on.box('stone', [0.5, 0.16, 0.22], x + s * 0.36, low + top - 0.09, 0.13, s * -0.62);   // the pointed head

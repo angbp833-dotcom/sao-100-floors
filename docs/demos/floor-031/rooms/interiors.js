@@ -13,7 +13,7 @@ import { createRockMaterial } from '../assets/materials/rock.js';
 import { archDoor, archPanel, balustrade, bars, brazier, chain, chest, drum, move, rib, torch, voussoirs, weaponRack } from '../assets/architecture/stonework.js';
 import { createVillagers } from '../villagers.js';
 import { HOUSE_ROOMS } from './house-rooms.js';
-import { LODGING_ROOMS, vistaTexture } from './lodgings.js';
+import { deepen, LODGING_ROOMS, vistaTexture } from './lodgings.js';
 import { TRAP_CORRIDOR } from './trap-corridor.js';
 import { DRAIN_TUNNEL } from './drain-tunnel.js';
 import { IRON_STORE, strongDoor } from './iron-store.js';
@@ -558,7 +558,7 @@ export function createInterior(id, material, combat, variant = 0) {
     chart: () => std({ map: keep(chartTexture()), roughness: 0.95 }),
     daylight: () => new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.62, 1.72), fog: false }),
     leaded: () => new THREE.MeshBasicMaterial({ map: keep(leadedTexture()), color: new THREE.Color(1.5, 1.55, 1.6), fog: false }),
-    vista: () => new THREE.MeshBasicMaterial({ map: keep(vistaTexture()), color: new THREE.Color(1.25, 1.22, 1.18), fog: false }),
+    vista: () => deepen(new THREE.MeshBasicMaterial({ map: keep(vistaTexture()), color: new THREE.Color(1.25, 1.22, 1.18), fog: false })),
     copper: () => std({ color: 0x5d4434, roughness: 0.55, metalness: 0.35 }),
     stone: () => { const m = material('stone').clone(); m.color.setHex(room.stone); m.side = THREE.DoubleSide; return m; },
     vault: () => make.stone(),
