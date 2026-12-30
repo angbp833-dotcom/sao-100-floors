@@ -556,10 +556,11 @@
     import { createProgress, REWARD } from './quests/progress.js';
     import { openSave } from '../../shared/aincrad-save/save.js';
     import { BOARD_TITLE, NOTICES, turnTo } from './quests/notices.js';
-    import { bracket, ENTRANTS, LIST_LINES, nameOf, ROUNDS, TIPS } from './quests/tournament.js';
+    import { bracket, ENTRANTS, LIST_LINES, nameOf, ROUNDS, SPAR, TIPS } from './quests/tournament.js';
     import { crowdSound } from './quests/crowd-sound.js';
     import { QUEST_NOTES, questFlags } from './quests/drain-quest.js';
     import { IRON_NOTES, ironFlags } from './quests/iron-quest.js';
+    import { RIVAL_NOTES, rivalFlags } from './quests/rival-quest.js';
     import { doorInto, linksFrom, linkStatus, STORE_GRATE, storeOpen, trialFlags } from './links.js';
     import { createMenu, settingsPanel, syncSettings, paintVolume } from '../../shared/aincrad-ui/menu.js?v=1';
     import { createActionBridge } from '../../shared/aincrad-hud/action-bridge.js';
@@ -650,11 +651,12 @@
       goal: '',
       linmoSeen: false,
       quest: 'available',
+      rival: 'available',
       ironworks: 'available',
       lastAction: 'Awaiting Lin Mo',
     };
 
-    const travelState = () => ({ visitor: visitor || !DOOR_LOCKS, karma: sliceState.morality, flags: new Set([...trialFlags(sliceState.outcome), ...questFlags(sliceState.quest), ...ironFlags(sliceState.ironworks), ...sideFlags(sliceState.side, sliceState.terms === 'better')]) });
+    const travelState = () => ({ visitor: visitor || !DOOR_LOCKS, karma: sliceState.morality, flags: new Set([...trialFlags(sliceState.outcome), ...questFlags(sliceState.quest), ...rivalFlags(sliceState.rival), ...ironFlags(sliceState.ironworks), ...sideFlags(sliceState.side, sliceState.terms === 'better')]) });
     const doorStatus = (id) => { const door = doorInto(links, id); return door ? linkStatus(door, id, travelState()) : 'open'; };
 
     // Places with a room of their own get a button to go in and out.
@@ -886,9 +888,12 @@
         <div class="label">黑市委託　/　${QUEST_NOTES[sliceState.quest][0]}</div>
         <h3>排水道深處的暗門鑰匙</h3>
         <p>${QUEST_NOTES[sliceState.quest][1]}<br>${QUEST_NOTES[sliceState.quest][2]}</p>${followButton('drain')}
-        <div class="label">周翊　/　${IRON_NOTES[sliceState.ironworks][0]}</div>
+        <div class="label">周翊　/　${RIVAL_NOTES[sliceState.rival][0]}</div>
+        <h3>演武場的落敗者</h3>
+        <p>${RIVAL_NOTES[sliceState.rival][1]}</p>${followButton('rival')}
+        ${sliceState.rival !== 'mentored' ? '' : `<div class="label">周翊　/　${IRON_NOTES[sliceState.ironworks][0]}</div>
         <h3>灰燼下的鐵器鋪</h3>
-        <p>${IRON_NOTES[sliceState.ironworks][1]}<br>${IRON_NOTES[sliceState.ironworks][2]}</p>${followButton('iron')}
+        <p>${IRON_NOTES[sliceState.ironworks][1]}<br>${IRON_NOTES[sliceState.ironworks][2]}</p>${followButton('iron')}`}
         ${row('map', '地圖記錄', '30 個 Floor 031 地標', 'map')}
         ${row('skills', '操作手冊', '移動、視角與技能快捷鍵', 'skills')}
         ${game ? row('film', '重看開場', '在室外、沒有決鬥時可以看', 'next') : ''}`;
@@ -1124,7 +1129,7 @@
     function showDuel(now) {
       if (now?.event) { if (now.event === 'count') call(String(now.n), 1000); else if (now.event === 'end') return; else if (CALLS[now.event]) call(CALLS[now.event]); return; }
       const set = (key, value, apply) => { if (shown[key] !== value) { shown[key] = value; apply(value); } };
-      if (now && shown.who !== now.who.zh) { shown.who = now.who.zh; document.getElementById('duel-name').textContent = `${ROUNDS[now.round].zh}　${now.who.zh}　Lv.${now.who.level}`; }
+      if (now && (shown.who !== now.who.zh || shown.round !== now.round)) { shown.who = now.who.zh; shown.round = now.round; document.getElementById('duel-name').textContent = `${(now.round === 'spar' ? SPAR : ROUNDS[now.round]).zh}　${now.who.zh}　Lv.${now.who.level}`; }
       set('on', !!now, (on) => { duelHud.hidden = !on; document.body.classList.toggle('duel', on); showObjective(); if (!on) { clearTimeout(callTimer); duelCall.replaceChildren(); } });
       const me = Math.round(now?.me ?? 100);
       set('me', me, () => { const hp = Math.round((HP * me) / 100); status.render({ hp: { now: hp, max: HP } }); touch?.hud.setHp(hp, HP); });

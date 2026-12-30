@@ -32,8 +32,9 @@ t('clues only after the ring; an outlaw cannot file the case; every stage has a 
   let karma = -50; const outlaw = createIronQuest({ karma: () => karma }); toTruth(outlaw); outlaw.use('officer'); assert.equal(outlaw.stage, 'truth'); karma = -49; outlaw.use('officer'); assert.equal(outlaw.stage, 'reported');
   for (const id of ['available', 'investigate', 'infiltrate', 'truth', 'reported', 'avenged']) assert.equal(IRON_NOTES[id].length, 3);
 });
-t('locks on: Zhou Yi only opens up to those who won him over', () => {
-  let friend = false; const quest = createIronQuest({ locked: () => true, mentored: () => friend }); quest.use('zhou'); assert.equal(quest.stage, 'available'); friend = true; quest.use('zhou'); assert.equal(quest.stage, 'investigate');
+// 2026-12-30: his first quest can be played now (rival-quest.js), so this holds whether the doors have locks or not; before, it held with the locks on only.
+t('Zhou Yi only opens up to those who won him over', () => {
+  let friend = false; const quest = createIronQuest({ mentored: () => friend }); assert.equal(quest.label('zhou'), null); assert.equal(quest.offered, false); quest.use('zhou'); assert.equal(quest.stage, 'available'); friend = true; quest.use('zhou'); assert.equal(quest.stage, 'investigate');
 });
 
 // ---------- the watch ----------

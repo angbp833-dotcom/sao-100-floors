@@ -5,6 +5,7 @@
  */
 import { questFlags } from './drain-quest.js';
 import { ironFlags } from './iron-quest.js';
+import { RIVAL_REWARDS, rivalFlags } from './rival-quest.js';
 import { SIDES, sideFlags } from './factions.js';
 import { trialFlags } from '../links.js';
 
@@ -20,7 +21,7 @@ export const NOTICE = {
 };
 
 // Further on = a higher number; a quest that is further on in the save is never set back, and an ending is never exchanged for the other one.
-const FAR = { iron: { available: 0, investigate: 1, infiltrate: 2, truth: 3, reported: 4, avenged: 4 }, drain: { available: 0, infiltrate: 1, opened: 2, breached: 3, leaked: 3 } };
+const FAR = { rival: { available: 0, investigate: 1, truth: 2, mentored: 3, exposed: 3 }, iron: { available: 0, investigate: 1, infiltrate: 2, truth: 3, reported: 4, avenged: 4 }, drain: { available: 0, infiltrate: 1, opened: 2, breached: 3, leaked: 3 } };
 const OUTCOMES = ['honorable', 'tactical', 'dirty'];
 const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -40,44 +41,52 @@ export function merge(now, before, after) {
 }
 
 /** The flags that a state of this floor has set. */
-export const flagsOf = ({ outcome = null, iron, drain, night } = {}) => { const { joined = null, terms = {} } = night?.sides ?? {}; return [...trialFlags(outcome), ...ironFlags(iron?.stage), ...questFlags(drain?.stage), ...sideFlags(joined, terms?.[joined] === 'better')]; };
+export const flagsOf = ({ outcome = null, rival, iron, drain, night } = {}) => { const { joined = null, terms = {} } = night?.sides ?? {}; return [...trialFlags(outcome), ...rivalFlags(rival?.stage), ...ironFlags(iron?.stage), ...questFlags(drain?.stage), ...sideFlags(joined, terms?.[joined] === 'better')]; };
 const SIDE_FLAGS = [...Object.values(SIDES).map(({ flag }) => flag), 'flag_f031_side_terms_won'];   // these alone can go again: one may change sides
 
+/** The iron quest needs the one before it. That one was built on 2026-12-30, so a save may hold the second quest alone: whoever is well on with it has won Zhou Yi over (without a prize),
+ * whoever has only just taken it begins with the first one. */
+function questsOfZhou({ rival, iron }) {
+  const [first, second] = [isMap(rival) ? rival : null, isMap(iron) ? iron : null]; const far = FAR.iron[second?.stage] ?? 0;
+  if (first?.stage === 'mentored' || !far) return { rival: first, iron: second };
+  return far > 1 ? { rival: { stage: 'mentored' }, iron: second } : { rival: first, iron: null };
+}
 /** What came out of the save, made safe to begin with; the parts of the quests are looked at by the quests themselves. */
 export function readWorld(world) {
   if (!isMap(world)) return null;
   return { karma: Number.isFinite(world.karma) ? Math.max(-100, Math.min(100, Math.round(world.karma))) : 0, met: world.met === true, signed: world.signed === true, outcome: OUTCOMES.includes(world.outcome) ? world.outcome : null, round: world.round === 'final' ? 'final' : 'semi',
-    night: isMap(world.night) ? world.night : null, iron: isMap(world.iron) ? world.iron : null, drain: isMap(world.drain) ? world.drain : null, read: Array.isArray(world.read) ? world.read.filter((id) => typeof id === 'string') : [] };
+    night: isMap(world.night) ? world.night : null, ...questsOfZhou(world), drain: isMap(world.drain) ? world.drain : null, read: Array.isArray(world.read) ? world.read.filter((id) => typeof id === 'string') : [] };
 }
 
 /** `session`: of openSave({ floor: 31 }); `say(words)`: tell the player; `onCol(col)`: the purse as the save has it. */
 export function createProgress(session, { say = () => {}, onCol = () => {} } = {}) {
   let kept = null;               // the state of this page that is in the save
-  let next = null; let spent = 0; let prize = false;   // what is not in it yet
+  let next = null; let spent = 0; let prizes = [];   // what is not in it yet: `prizes` = [{ id, col, exp }]
   let off = true; let running = null; let warned = '';
   const warn = (words) => { if (words && words !== warned) { warned = words; say(words); } };
 
-  function write(w, mine, col, win) {
+  const worth = (list) => list.reduce((sum, { col }) => sum + col, 0);
+  function write(w, mine, col, won) {
     const world = merge(w.world(), kept, mine); w.setWorld({ ...world, v: 1 });
-    if (win) w.claimReward(REWARD.id, () => { if (!w.addCol(REWARD.col) || !w.addExp(REWARD.exp)) throw new Error('prize not paid'); });
+    for (const prize of won) w.claimReward(prize.id, () => { if (!w.addCol(prize.col) || !w.addExp(prize.exp)) throw new Error('prize not paid'); });
     if (col && !w.addCol(-col)) throw new Error('insufficient Col');
     const flags = flagsOf(world); for (const flag of flags) if (w.flag(flag) !== true) w.setFlag(flag, true);
     for (const flag of SIDE_FLAGS) if (!flags.includes(flag) && w.flag(flag) !== undefined) w.clearFlag(flag);
   }
   async function run() {
     while (next && !off) {
-      const [mine, col, win] = [next, spent, prize]; next = null; spent = 0; prize = false;
-      let result; try { result = await session.patch((w) => write(w, mine, col, win)); } catch (error) { result = { ok: false, reason: String(error?.message ?? error) }; }
-      if (!result.ok) { next ??= mine; spent += col; prize ||= win; warn(/insufficient Col/.test(result.reason) ? NOTICE.spent : result.notice?.zh ?? NOTICE.failed); return; }   // tried again with the next change
+      const [mine, col, won] = [next, spent, prizes]; next = null; spent = 0; prizes = [];
+      let result; try { result = await session.patch((w) => write(w, mine, col, won)); } catch (error) { result = { ok: false, reason: String(error?.message ?? error) }; }
+      if (!result.ok) { next ??= mine; spent += col; prizes = [...won, ...prizes]; warn(/insufficient Col/.test(result.reason) ? NOTICE.spent : result.notice?.zh ?? NOTICE.failed); return; }   // tried again with the next change
       kept = mine; if (result.persistent === false) warn(result.notice?.zh ?? NOTICE.failed); else warned = '';
-      onCol(result.doc.player.col - spent + (prize ? REWARD.col : 0));
+      onCol(result.doc.player.col - spent + worth(prizes));
     }
   }
   return {
     get saving() { return !off; }, get waiting() { return !!next; },
     /** { world, col }: `world` null = begin at the beginning. Whatever is wrong with the save, the floor can be played. */
     async load() {
-      if (running) await running; next = null; spent = 0; prize = false;   // the floor begins again with what the save holds
+      if (running) await running; next = null; spent = 0; prizes = [];   // the floor begins again with what the save holds
       let state; try { state = await session.load(); } catch { state = { status: 'unavailable' }; }
       const { status, doc, notice } = state;
       if (status !== 'ok' && status !== 'empty') { off = true; warn(notice?.zh ?? NOTICE[status] ?? NOTICE.unavailable); return { world: null, col: 0 }; }
@@ -86,10 +95,10 @@ export function createProgress(session, { say = () => {}, onCol = () => {} } = {
       if (!entered.ok) warn(entered.notice?.zh ?? NOTICE.failed); else if (entered.persistent === false) warn(entered.notice?.zh ?? NOTICE.failed);
       const now = entered.ok ? entered.doc : doc; const world = readWorld(now?.floor031_world); kept = now?.floor031_world ?? null; return { world, col: now?.player?.col ?? 0 };
     },
-    /** The floor has changed: `state` in the shape of readWorld(); `spend`: Col paid since the last call; `won`: the prize is due. */
-    keep(state, { spend = 0, won = false } = {}) {
-      if (off) return Promise.resolve(); const mine = JSON.parse(JSON.stringify(state)); spent += spend; prize ||= won;
-      if (!spent && !prize && !next && same(mine, kept) && !running) return Promise.resolve();
+    /** The floor has changed: `state` in the shape of readWorld(); `spend`: Col paid since the last call; `won`: the prize of the trial is due; `rival`: the ending of Zhou Yi's first quest whose reward is. */
+    keep(state, { spend = 0, won = false, rival = null } = {}) {
+      if (off) return Promise.resolve(); const mine = JSON.parse(JSON.stringify(state)); spent += spend; if (won) prizes.push(REWARD); if (Object.hasOwn(RIVAL_REWARDS, rival ?? '')) prizes.push(RIVAL_REWARDS[rival]);
+      if (!spent && !prizes.length && !next && same(mine, kept) && !running) return Promise.resolve();
       next = mine; running ??= run().finally(() => { running = null; }); return running;
     },
   };

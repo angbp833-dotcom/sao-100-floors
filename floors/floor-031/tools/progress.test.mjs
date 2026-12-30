@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { memoryAdapter, openSave } from '../../../docs/shared/aincrad-save/save.js';
 import { createProgress, flagsOf, merge, NOTICE, readWorld, REWARD } from '../../../docs/demos/floor-031/quests/progress.js';
 import { createNight, PRIZE } from '../../../docs/demos/floor-031/quests/night-visit.js';
+import { createRivalQuest, LOAN, RIVAL_REWARDS } from '../../../docs/demos/floor-031/quests/rival-quest.js';
 import { createIronQuest } from '../../../docs/demos/floor-031/quests/iron-quest.js';
 import { createDrainQuest } from '../../../docs/demos/floor-031/quests/drain-quest.js';
 
-const START = { karma: 0, met: false, signed: false, outcome: null, round: 'semi', night: createNight().save(), iron: createIronQuest().save(), drain: createDrainQuest().save(), read: [] };
+const START = { karma: 0, met: false, signed: false, outcome: null, round: 'semi', night: createNight().save(), rival: createRivalQuest().save(), iron: createIronQuest().save(), drain: createDrainQuest().save(), read: [] };
 const with_ = (more) => ({ ...structuredClone(START), ...more });
 /** One tab. Two with the same `adapter` are two tabs, or a page before and after a reload. */
 function tab(t, adapter = memoryAdapter(), more = {}) {
@@ -28,6 +29,17 @@ test('The prize fails as a whole when a part of it cannot be paid', async (t) =>
   await a.session.patch((w) => w.setPlayer({ exp: 0 })); await a.progress.keep({ ...won, karma: 19 }); const later = await a.doc(); assert.deepEqual([later.player.col, later.player.exp, later.floor031_world.karma], [3000, 6000, 19], 'tried again with the next change');
 });
 
+test('Zhou Yi: the loan, then one reward, once; the other ending cannot follow', async (t) => {
+  const a = tab(t); await a.progress.load(); await a.progress.keep(won, { won: true }); const rival = (more) => ({ ...won, rival: { ...won.rival, ...more } }); await a.progress.keep(rival({ stage: 'truth', plan: 'teach' }), { spend: LOAN }); assert.equal(a.cols.at(-1), 2000);
+  const b = tab(t, a.adapter); await b.progress.load(); await a.progress.keep(rival({ stage: 'mentored' }), { rival: 'mentored' }); await b.progress.keep(rival({ stage: 'exposed' }), { rival: 'exposed' }); await a.progress.keep({ ...rival({ stage: 'mentored' }), karma: 21 }, { rival: 'mentored' });
+  const { player, world_flags, reward_claims, floor031_world: world } = await a.doc(); assert.deepEqual([player.col, player.exp], [2000 + RIVAL_REWARDS.mentored.col, REWARD.exp + RIVAL_REWARDS.mentored.exp]); assert.equal(world.rival.stage, 'mentored'); assert.equal(world_flags.flag_f031_sq_rival_mentored, true); assert.equal(world_flags.flag_f031_sq_rival_exposed, undefined); assert.deepEqual(reward_claims.f031, [REWARD.id, 'trial-rival']);
+});
+test('A save from before that quest: whoever has just taken the second one begins with the first; whoever is further on goes on', async (t) => {
+  const old = { ...won }; delete old.rival; const iron = (stage) => readWorld({ ...old, iron: { stage, ring: true, clue: 'dig', bay: true } }); assert.deepEqual([iron('investigate').rival, iron('investigate').iron], [null, null]); assert.deepEqual([iron('truth').rival, iron('truth').iron.stage], [{ stage: 'mentored' }, 'truth']); assert.equal(iron('available').rival, null);
+  const a = tab(t); await a.progress.load(); await a.progress.keep({ ...won, iron: { stage: 'investigate', ring: false, clue: null, bay: false } }); const b = tab(t, a.adapter); const { world } = await b.progress.load(); assert.equal(world.iron, null);
+  const state = { ...won, rival: { ...won.rival, stage: 'mentored' } }; await b.progress.keep(state, { rival: 'mentored' }); const quest = createIronQuest(); quest.use('zhou'); quest.use('rubble'); await b.progress.keep({ ...state, iron: quest.save() }); assert.deepEqual((await tab(t, a.adapter).progress.load()).world.iron, quest.save());
+});
+
 test('A bed is paid for in the same write as the night, and not when the money is gone', async (t) => {
   const a = tab(t); await a.progress.load(); await a.progress.keep(won, { won: true }); const night = { ...won.night, lodging: 'fortress', paid: 'fortress' }; await a.progress.keep({ ...won, night }, { spend: 1100 });
   assert.equal(a.cols.at(-1), 1900); const doc = await a.doc(); assert.equal(doc.player.col, 1900); assert.equal(doc.floor031_world.night.paid, 'fortress');
@@ -39,7 +51,7 @@ test('A reload: the same night, the same quests, nobody comes twice', async (t) 
   const go = (events) => { for (const e of events) { if (e.type === 'bed') go(night.enterRoom()); else if (e.type === 'open') go(night.arrived()); else if (e.type === 'leave') go(night.gone()); } }; const talk = () => { while (night.speaking) go(night.next()); };
   go(night.use('bed')); while (night.stage !== 'visit') go(night.tick(1)); talk(); go(night.choose(0)); talk(); go(night.choose(1)); talk();   // Lu Hengshan: by the law, then: let me think
   const iron = createIronQuest(); iron.use('zhou'); iron.use('rubble'); iron.use('lock'); const drain = createDrainQuest(); drain.use('messenger'); drain.use('wheel');
-  const state = { ...won, night: night.save(), iron: iron.save(), drain: drain.save(), read: ['inn', 'trial'] }; await a.progress.keep(state, { won: true, spend: 100 });
+  const state = { ...won, night: night.save(), rival: { ...won.rival, stage: 'mentored' }, iron: iron.save(), drain: drain.save(), read: ['inn', 'trial'] }; await a.progress.keep(state, { won: true, spend: 100 });
   const { world, col } = await tab(t, a.adapter).progress.load(); assert.deepEqual(world, JSON.parse(JSON.stringify(state))); assert.equal(col, 2900);
   const back = createNight({ outcome: () => world.outcome, karma: () => world.karma, saved: world.night }); assert.deepEqual(back.expected, ['merchants']); assert.equal(back.stage, 'booked'); assert.deepEqual(back.sides.codes, ['Order']); assert.equal(back.sides.termsOf('order'), 'better');
   const iron2 = createIronQuest({ saved: world.iron }); assert.deepEqual([iron2.stage, iron2.guards, iron2.target], [iron.stage, iron.guards, iron.target]); const drain2 = createDrainQuest({ saved: world.drain }); assert.deepEqual([drain2.stage, drain2.open], ['opened', true]);
@@ -75,5 +87,5 @@ test('Written only to memory: the player is told', async (t) => {
 });
 
 test('Nonsense in the save is not taken over', () => {
-  assert.equal(readWorld(null), null); assert.equal(readWorld([]), null); assert.deepEqual(readWorld({ karma: 'x', met: 1, outcome: 'cheat', round: 7, night: 3, iron: [], read: [1, 'a'] }), { karma: 0, met: false, signed: false, outcome: null, round: 'semi', night: null, iron: null, drain: null, read: ['a'] }); assert.equal(readWorld({ karma: 500 }).karma, 100);
+  assert.equal(readWorld(null), null); assert.equal(readWorld([]), null); assert.deepEqual(readWorld({ karma: 'x', met: 1, outcome: 'cheat', round: 7, night: 3, iron: [], read: [1, 'a'] }), { karma: 0, met: false, signed: false, outcome: null, round: 'semi', night: null, rival: null, iron: null, drain: null, read: ['a'] }); assert.equal(readWorld({ karma: 500 }).karma, 100);
 });

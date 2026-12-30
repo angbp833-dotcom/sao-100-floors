@@ -38,6 +38,7 @@ import { createIslandRock, createLand, createWater, islandPines, rimAt } from '.
 import { createSteelRim, rimRailings } from './assets/architecture/steel-rim.js';
 import { drawBridge, riverCourse } from './assets/landscape/forest-river.js';
 import { NIGHT_CAMP, nightCamp } from './assets/landscape/night-camp.js';
+import { CEDAR, cedarDrop } from './assets/landscape/cedar-drop.js';
 import { GUARDS } from './quests/castle-gate.js';
 import { createMineGround, drawMine, inMine, MINE, minePines } from './assets/landscape/mithril-mine.js';
 
@@ -193,6 +194,7 @@ function placeBuildings(townRoot, scene, contract) {
   clearBakedBox(townRoot, new THREE.Box3(new THREE.Vector3(-16.5, -0.6, FORECOURT.z), new THREE.Vector3(16.5, 0.12, 97)), ['limestone']);
   for (const [name, draw, matrix, centre, nearDistance, tint] of [...outskirtWorks(contract.data), ...waysideWorks(contract.data), ...rimRailings(rimAt)]) addWork(name, 31105, draw, matrix, centre, nearDistance, { stone: { paving: new THREE.Color(0.6, 0.62, 0.66), dark: new THREE.Color(0.47, 0.52, 0.62) }[tint] ?? granite, plaster: { earth: new THREE.Color(0.27, 0.26, 0.235), field: new THREE.Color(0.3, 0.3, 0.285), burnt: new THREE.Color(0.105, 0.09, 0.075) }[tint] ?? boulder });
   addWork('night-camp', 31106, nightCamp, new THREE.Matrix4().makeRotationY(NIGHT_CAMP.yaw).setPosition(NIGHT_CAMP.x, -0.1, NIGHT_CAMP.z), new THREE.Vector3(NIGHT_CAMP.x, 1, NIGHT_CAMP.z), 40, { stone: granite });
+  addWork('cedar-drop', 31107, cedarDrop, new THREE.Matrix4().setPosition(CEDAR.x, 0, CEDAR.z), new THREE.Vector3(CEDAR.x - 3, 1, CEDAR.z + 2), 34);
   addWork('citadel-banners', 31100, drawCitadelBanners, new THREE.Matrix4().setPosition(0, -17.4, -12.2), new THREE.Vector3(0, 14, -122), 60);
   for (const door of citadelDoors(citadel)) doors.push(door);
   addWork('town-market', 31101, drawMarket, new THREE.Matrix4().setPosition(market.center[0], 0, market.center[1]), new THREE.Vector3(market.center[0], 1, market.center[1]), 44, { stone: granite });

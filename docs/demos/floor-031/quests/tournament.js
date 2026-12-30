@@ -8,6 +8,8 @@ export const ENTRANTS = {
   zhou: { zh: '周翊', work: '本地劍士' }, ye: { zh: '葉蓁', work: '採藥人' }, tang: { zh: '唐小川', work: '商隊護衛' }, meng: { zh: '孟河', work: '獵人' },
 };
 export const ROUNDS = { semi: { zh: '四強賽', foe: 'shi' }, final: { zh: '決賽', foe: 'zhou' } };
+/** Not of the tournament: the bout in Zhou Yi's quest (rival-quest.js). */
+export const SPAR = { zh: '切磋', foe: 'partner' };
 export const ABSENT = '棄權';
 
 /** Every bout as { a, b, won, note }: ids of ENTRANTS or 'me'; `won` is null while it has not been fought, a and b while nobody knows. */

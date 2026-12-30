@@ -2,6 +2,7 @@
  * Zhou Yi's quest: 灰燼下的鐵器鋪 (floors/floor-031/quests/quest-f031-sq-ironworks.md). Stages, flags and karma follow its state machine:
  *   available (S0) -> investigate (S1) -> infiltrate (S2) -> truth (S3) -> reported (S4A) or avenged (S4B); the endings exclude each other.
  * Every step is something to do with F. No DOM and no three.js; the guards are in store-guards.js.
+ * It opens when his first quest (rival-quest.js) has ended well: `mentored()`.
  * Not here: S5_expired (the main story is not built), Col, EXP and standing (not paid out yet; the page has a purse since quests/night-visit.js).
  */
 const FLAGS = { reported: 'flag_f031_sq_ironworks_reported', avenged: 'flag_f031_sq_ironworks_avenged' };
@@ -17,8 +18,8 @@ export const IRON_NOTES = {
   avenged: ['已完成：焚毀帳冊', '走私帳冊已成灰。得到「周家鋪印黑鐵錠」。周翊正在避風頭。', 'The smugglers’ ledger is ash. You keep a black iron ingot with the Zhou stamp. Zhou Yi is lying low.'],
 };
 
-/** `locked()`: do conditions hold on this floor? `mentored()`: is Zhou Yi won over? `karma()`: the player's karma. `saved`: what save() has returned. */
-export function createIronQuest({ locked = () => false, mentored = () => true, karma = () => 0, saved = null } = {}) {
+/** `mentored()`: is Zhou Yi won over? `karma()`: the player's karma. `saved`: what save() has returned. */
+export function createIronQuest({ mentored = () => true, karma = () => 0, saved = null } = {}) {
   let stage = Object.hasOwn(IRON_NOTES, saved?.stage ?? '') ? saved.stage : 'available';
   let ring = stage !== 'available' && (stage !== 'investigate' || saved.ring === true);   // found in the rubble
   let clue = ['available', 'investigate'].includes(stage) ? null : ['talk', 'craft', 'dig'].includes(saved.clue) ? saved.clue : 'talk';   // how the fire was explained
@@ -28,10 +29,10 @@ export function createIronQuest({ locked = () => false, mentored = () => true, k
   const searching = () => stage === 'investigate' && ring;
   const steps = {
     zhou: {
-      label: () => (stage === 'available' || stage === 'reported' ? ['與周翊交談', 'Talk to Zhou Yi'] : null),
+      label: () => ((stage === 'available' && mentored()) || stage === 'reported' ? ['與周翊交談', 'Talk to Zhou Yi'] : null),
       use() {
         if (stage === 'reported') return say('周翊：「每天看著他們照常開門……我忍得住。來，再練一輪。」', 'Zhou Yi: “Every day I watch them open for business… I can bear it. Come, one more round.”');
-        if (locked() && !mentored()) return say('周翊匆匆合上筆記本：「沒什麼。改天再聊。」', 'Zhou Yi snaps his notebook shut. “It is nothing. Some other day.”');
+        if (!mentored()) return say('周翊匆匆合上筆記本：「沒什麼。改天再聊。」', 'Zhou Yi snaps his notebook shut. “It is nothing. Some other day.”');
         stage = 'investigate';
         return say('周翊收劍，沉默了一會：「貧民窟邊上那堆廢鐵，以前是我爹的鋪子。陪我去看看，好嗎？」', 'Zhou Yi lowers his sword. “That heap of scrap by the slum was my father’s shop. Would you come with me?”', { action: 'Quest accepted' });
       },
@@ -89,7 +90,7 @@ export function createIronQuest({ locked = () => false, mentored = () => true, k
   return {
     get stage() { return stage; }, save: () => ({ stage, ring, clue, bay }),
     /** Would Zhou Yi tell the player about it now? */
-    get offered() { return stage === 'available' && !(locked() && !mentored()); },
+    get offered() { return stage === 'available' && mentored(); },
     has: (step) => Object.hasOwn(steps, step),
     /** { zh, en } or null when there is nothing to do. */
     label(step) { const words = steps[step].label(); return words && { zh: words[0], en: words[1] }; },
@@ -109,7 +110,7 @@ export function createIronQuest({ locked = () => false, mentored = () => true, k
     },
     /** What Lin Mo adds once the player has signed up, or null. */
     linMo() {
-      if (stage === 'available') return locked() && !mentored() ? null : say('林默：「阿翊收劍後總往西門外走。你有空的話，陪陪他。」', 'Lin Mo: “After practice he always goes out by the west gate. Keep him company, if you can.”').text;
+      if (stage === 'available') return !mentored() ? null : say('林默：「阿翊收劍後總往西門外走。你有空的話，陪陪他。」', 'Lin Mo: “After practice he always goes out by the west gate. Keep him company, if you can.”').text;
       if (stage === 'reported') return say('林默壓低聲音：「這些天看他練劍，總算回了神。案卷還沒公開，別說出去。」', 'Lin Mo, quietly: “He has his mind on the sword again. The file is not public yet, so not a word.”').text;
       if (stage === 'avenged') return say('林默壓低聲音：「他握劍的手，總算不抖了。可是黑市記仇，你們倆都要當心。」', 'Lin Mo, quietly: “His hand is steady at last. But the market does not forget. Take care, both of you.”').text;
       return null;

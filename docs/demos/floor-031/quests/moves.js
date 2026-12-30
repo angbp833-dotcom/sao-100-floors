@@ -44,6 +44,14 @@ export function sitPose(rig, k, { high = 0.475, feet = 0, spread = 0.1 } = {}) {
   for (const [upper, lower, side] of [[leftUpperLeg, leftLowerLeg, 1], [rightUpperLeg, rightLowerLeg, -1]]) { upper.rotation.x = -bend * p; upper.rotation.z += side * spread * p; lower.rotation.x = (bend - 0.06 * side) * p; }
 }
 
+/** `k`: 0 = stands, 1 = down on the right knee, the left foot flat on the ground, bent forward. Call it after the pose of standing. */
+export function kneelPose(rig, k) {
+  if (k <= 0) return; const { hips, spine, head, leftUpperLeg, leftLowerLeg, rightUpperLeg, rightLowerLeg } = rig.bones; const p = smooth(k);
+  const joint = THIGH * TALL + 0.07; const bend = Math.PI / 2 - Math.asin(Math.max(-0.9, Math.min(0.9, (joint - SHIN * TALL) / (THIGH * TALL))));
+  hips.position.y += (joint + 0.02 * TALL - hips.position.y) * p; spine.rotation.x += 0.4 * p; head.rotation.x += 0.1 * p;
+  leftUpperLeg.rotation.x = -bend * p; leftUpperLeg.rotation.z += 0.12 * p; leftLowerLeg.rotation.x = bend * p; rightUpperLeg.rotation.x = 0.06 * p; rightLowerLeg.rotation.x = 1.5 * p;
+}
+
 const a = new THREE.Vector3(); const b = new THREE.Vector3(); const c = new THREE.Vector3(); const was = new THREE.Quaternion(); const turn = new THREE.Quaternion(); const up = new THREE.Quaternion();
 /** Turn `bone` so that the point `end` that it carries lies in the direction of `goal`. */
 function aim(bone, end, goal, share) {

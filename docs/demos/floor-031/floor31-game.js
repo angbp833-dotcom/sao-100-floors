@@ -10,10 +10,14 @@ import { createGround, loadGround } from './walk-ground.js';
 import { LIN_MO } from './world-engine.js';
 import { browserVibrate, createFeel } from '../../shared/feel/feel.js';
 import { createDrainQuest } from './quests/drain-quest.js';
-import { createIronQuest, MENTORED } from './quests/iron-quest.js';
+import { createIronQuest } from './quests/iron-quest.js';
+import { createRivalQuest, RIVAL_REWARDS } from './quests/rival-quest.js';
+import { AMBUSH_LINES, CEDAR, createAmbush, HIDE } from './quests/ambush.js';
+import { createWoodStage } from './quests/wood-stage.js';
+import { WOOD_STEPS, ZHOU_WOOD } from './assets/landscape/cedar-drop.js';
 import { createDuel, DUEL_LINES, endLine, lineOf, OPPONENTS } from './quests/duel.js';
 import { createDuelStage } from './quests/duel-stage.js';
-import { ROUNDS } from './quests/tournament.js';
+import { ROUNDS, SPAR } from './quests/tournament.js';
 import { awardAt, awardShots, mood, PLACES as STAND } from './quests/award.js';
 import { createListBoard, LIST_BOARD } from './quests/list-board.js';
 import { createAwardStage } from './quests/award-stage.js';
@@ -80,6 +84,7 @@ const STOP = { hurt: 0.09, parried: 0.1, turned: 0.05, hit: 0.04, blocked: 0.03 
 const PERSON_RADIUS = 0.3;
 const BESIDE = 0.42;             // how far the camera stands to the side while two people talk or fight, radians
 const CLOSE = 0.3;               // so much more in a duel when they are within reach, else the player hides the opponent
+const OUT_STEPS = [...RUIN_STEPS, { ...RUIN_STEPS.find(({ step }) => step === 'zhou'), step: 'rival' }, ...WOOD_STEPS];   // where a quest has something to do outdoors
 const DOOR_REACH = 1.7;          // metres from the spot in front of a door
 const CALLS_FROM = 6;            // metres: from there Lin Mo asks the winner by himself
 const TALK_REACH = 2.4;
@@ -129,25 +134,29 @@ export async function startFloor31Game(viewer, {
   // `round`: 'semi' or 'final', which bout of the trial comes next; `goals`: what quests/goals.js says, for the map and the journal
   // `faction`: the side that likes how the player has won; `joined`: the one they have joined, 'Order', 'Neutral', 'Black Market' or null; `considering`: those they think about
   // `col`: the player's money; `earned`: has there ever been any?
-  const state = { morality: 0, col: 0, earned: false, faction: null, outcome: null, round: 'semi', goals: [], night: 'idle', side: null, terms: 'basic', joined: null, considering: [], lodging: null, goal: '', linmoSeen: false, lastAction: 'Arrived', quest: 'available', ironworks: 'available' };
+  const state = { morality: 0, col: 0, earned: false, faction: null, outcome: null, round: 'semi', goals: [], night: 'idle', side: null, terms: 'basic', joined: null, considering: [], lodging: null, goal: '', linmoSeen: false, lastAction: 'Arrived', quest: 'available', rival: 'available', ironworks: 'available' };
   const past = saved?.world ?? {}; Object.assign(state, { col: saved?.col ?? 0, earned: !!saved?.col || !!past.outcome, morality: past.karma ?? 0, outcome: past.outcome ?? null, faction: LIKED_BY[past.outcome] ?? null, round: past.round ?? 'semi', linmoSeen: !!past.signed });
   const drain = createDrainQuest({ locked: () => !!doorLocks?.(), mayTake: () => state.morality <= -20 || state.outcome === 'dirty', saved: past.drain });
-
-  const iron = createIronQuest({ locked: () => !!doorLocks?.(), mentored: () => !!hasFlag?.(MENTORED), karma: () => state.morality, saved: past.iron });
-  state.quest = drain.stage; state.ironworks = iron.stage;
+  const rival = createRivalQuest({ won: () => !!state.outcome, purse: () => state.col, saved: past.rival });
+  const iron = createIronQuest({ mentored: () => rival.stage === 'mentored', karma: () => state.morality, saved: past.iron });
+  state.quest = drain.stage; state.rival = rival.stage; state.ironworks = iron.stage;
   const night = createNight({ outcome: () => state.outcome, karma: () => state.morality, caseOpen: () => iron.stage === 'truth', tunnel: () => drain.stage !== 'available', purse: () => state.col, where: whereToSleep, saved: past.night });
   /** The place to sleep in which the player is now, see quests/lodging.js. */
   function whereToSleep() { if (room) return lodgingOfRoom(room.door.room); return Math.hypot(position.x - CAMP_REST.x, position.z - CAMP_REST.z) < (night.dark ? CAMP_REACH : TALK_REACH) && Math.abs(position.y - CAMP_REST.y) < 1.5 ? 'camp' : null; }
-  const questOf = (step) => (night.has(step) ? night : iron.has(step) ? iron : drain);
+  const questOf = (step) => (rival.has(step) ? rival : night.has(step) ? night : iron.has(step) ? iron : drain);
   let duel = null;               // the trial while it is fought, see quests/duel.js
   let stage = firstStage;        // what one sees of it; loaded for the film or the first bout
-  let duelOver = 0;
+  let duelOver = 0; let sparring = false;   // the bout of Zhou Yi's own quest, not of the trial
+  const boutOf = () => (sparring ? 'spar' : state.round);
+  let wood = null; let ambush = null;   // see quests/wood-stage.js and quests/ambush.js
+  const talking = () => night.occupied || rival.asking;   // while this holds nobody swings a sword
+  const zhouAt = () => (rival.zhou === undefined ? iron.zhou : rival.zhou);
   let award = null;              // the film of the trophy, see quests/award.js: { shots, t, outcome, made }
   // Zhou Yi is where his quest needs him; nobody walks through those who are there.
   const listBoard = createListBoard(); const across = [-0.8, 0, 0.8].map((s) => ({ x: LIST_BOARD.x + Math.cos(LIST_BOARD.yaw) * s, y: LIST_BOARD.y, z: LIST_BOARD.z - Math.sin(LIST_BOARD.yaw) * s, radius: 0.42 }));
-  const standing = () => [...viewer.getPeople().map(({ x, y, z }) => ({ x, y, z, radius: PERSON_RADIUS })), ...across];   // what is not in the walking map
+  const standing = () => [...viewer.getPeople().map(({ x, y, z }) => ({ x, y, z, radius: PERSON_RADIUS })), ...across, ...(rival.zhou === 'wood' ? [{ ...ZHOU_WOOD, radius: PERSON_RADIUS }] : [])];   // what is not in the walking map
   function placeZhou() {
-    for (const at of ['arena', 'ruin']) viewer.showPeople(`zhou-${at}`, iron.zhou === at && !((award || (duel && state.round === 'final')) && at === 'arena'));
+    for (const at of ['arena', 'ruin']) viewer.showPeople(`zhou-${at}`, zhouAt() === at && !((award || (duel && boutOf() !== 'semi')) && at === 'arena'));
     viewer.showPeople('arena_floor', !duel && !award); viewer.showPeople('arena_line', !!duel || !!award);
     town.setPeople(standing());
   }
@@ -196,8 +205,8 @@ export async function startFloor31Game(viewer, {
 
   const emitState = () => { findGoals(); listBoard.show(state.round, !!state.outcome, playerName); Object.assign(state, { night: night.stage, side: night.side, terms: night.side ? night.sides.termsOf(night.side) : 'basic', joined: night.sides.code, considering: night.sides.codes, lodging: night.lodging, boughtNews: night.bought, goal: aimed?.text ?? '' }); onStateChange?.({ ...state }); keep(); };
   /** Everything of this floor that lasts goes to the shared save as soon as it changes; what is paid goes with what it was paid for. */
-  let owed = { spend: 0, won: false };
-  function keep() { const money = owed; owed = { spend: 0, won: false }; onKeep?.({ karma: state.morality, met: guide.me.mode === 'host', signed: state.linmoSeen, outcome: state.outcome, round: state.round, night: night.save(), iron: iron.save(), drain: drain.save(), read: [...seen] }, money); }
+  let owed = { spend: 0, won: false, rival: null };
+  function keep() { const money = owed; owed = { spend: 0, won: false, rival: null }; onKeep?.({ karma: state.morality, met: guide.me.mode === 'host', signed: state.linmoSeen, outcome: state.outcome, round: state.round, night: night.save(), rival: rival.save(), iron: iron.save(), drain: drain.save(), read: [...seen] }, money); }
   function setAction(label) {
     state.lastAction = label;
     onAction?.(label);
@@ -205,12 +214,12 @@ export async function startFloor31Game(viewer, {
   }
 
   function attack() {
-    if (disposed || busy || night.occupied || !play.free || (duel && !duel.strike())) return;
-    if (duel) faceFoe();
-    play.cut(); setAction('Trial strike'); strikeFoe();
+    if (disposed || busy || talking() || !play.free || (duel && !duel.strike())) return;
+    if (duel) faceFoe(); else faceWood();
+    play.cut(); setAction('Trial strike'); strikeFoe(); strikeWood(false);
   }
   function parry() {
-    if (disposed || busy || night.occupied || !play.free || (duel && !duel.parry())) return;
+    if (disposed || busy || talking() || !play.free || (duel && !duel.parry())) return;
     if (duel) faceFoe();
     play.parry(); setAction('Parry ready');
   }
@@ -218,9 +227,9 @@ export async function startFloor31Game(viewer, {
   function strikeFoe() { if (room?.interior.machine?.strike?.(position, heading)) { setAction('Assassin felled'); onDialogue?.('擊倒刺客！面具下傳來夜鴉的暗號聲。 The assassin is down. Nightcrow knows you are coming.'); } }
   // In the trial a sword skill hits harder than a cut, but whoever uses one can neither walk nor parry until its stiffness is over.
   function useSkill(id) {
-    if (disposed || busy || night.occupied || !SKILL_TIMES[id] || isMenuOpen?.() || !play.free || (duel && !duel.strike(SKILL_TIMES[id]))) return false;
-    if (duel) faceFoe();
-    play.skill(id); setAction(['Horizontal', 'Slant', 'Vertical'][id]); strikeFoe();
+    if (disposed || busy || talking() || !SKILL_TIMES[id] || isMenuOpen?.() || !play.free || (duel && !duel.strike(SKILL_TIMES[id]))) return false;
+    if (duel) faceFoe(); else faceWood();
+    play.skill(id); setAction(['Horizontal', 'Slant', 'Vertical'][id]); strikeFoe(); strikeWood(true);
     return true;
   }
   // Where the held keys point, seen from the camera; false = standing still.
@@ -275,8 +284,9 @@ export async function startFloor31Game(viewer, {
 
   let asked = 0;                 // how often the winner has spoken to him
   function talkToLinMo() {
+    if (rival.has('linmo')) { setAction('Lin Mo dialogue'); runRival(rival.use('linmo')); return; }
     if (night.free && (!night.lodging || asked++ % 2 === 0)) { runNight(night.use('linmo')); return; }   // where to sleep first, then his other news
-    const more = state.linmoSeen && iron.linMo();
+    const more = state.linmoSeen && (rival.linMo() ?? iron.linMo());
     state.linmoSeen = true;
     setAction('Lin Mo dialogue');
     onDialogue?.(more || (state.outcome ? DUEL_LINES[state.outcome] : state.round === 'final' ? lineOf('won', 'semi') : DUEL_LINES.offer));
@@ -287,16 +297,16 @@ export async function startFloor31Game(viewer, {
   const said = (line) => onDialogue?.(line);
   function faceFoe() { heading = Math.atan2(duel.foe.x - position.x, duel.foe.z - position.z); }
   async function loadStage(who = 'traveller') { if (stage) { await stage.cast(who); await viewer.prepare(stage.group); } else { const made = await createDuelStage(createTrainingSword, LIN_MO.y, { camera, phone, calm }); await made.cast(who); await viewer.prepare(made.group); stage = made; } }
-  const opponentThere = () => iron.zhou === 'arena';
-  function startDuel() {
-    if (state.outcome || duel || award) return;
-    const final = state.round === 'final'; const foe = OPPONENTS[ROUNDS[state.round].foe];
+  const opponentThere = () => zhouAt() === 'arena';
+  function startDuel(spar = false) {
+    if ((state.outcome && !spar) || duel || award) return;
+    const final = !spar && state.round === 'final'; const foe = OPPONENTS[(spar ? SPAR : ROUNDS[state.round]).foe];
     if (final && !opponentThere()) { said(DUEL_LINES.away); return; }
     goThrough(async () => {
       await loadStage(foe.who);
       if (disposed) return;
       if (final) loadAward();
-      duel = createDuel(Math.random, foe); duelOver = 0; hold = 0; stage.clear();
+      sparring = spar; duel = createDuel(Math.random, foe); duelOver = 0; hold = 0; stage.clear();
       viewer.getScene().add(stage.group); placeZhou();
       const spot = town.near(duel.me.x, duel.me.z, LIN_MO.y, 1);
       Object.assign(position, spot); heading = Math.PI; look.yaw = BESIDE; look.pitch = DUEL_CAMERA.pitch + 0.2 * (1 - wide()); look.distance = DUEL_CAMERA.reach; turnedAt = -Infinity;
@@ -305,9 +315,10 @@ export async function startFloor31Game(viewer, {
       dodgeUntil = 0; play.clear(); setAction('Trial of swords'); tellDuel();
     });
   }
-  const tellDuel = () => onDuel?.(duel && { round: state.round, who: duel.who, me: duel.me.hp, foe: duel.foe.hp, stamina: Math.max(0, duel.foe.stamina), left: duel.left, clock: duel.clock, mode: duel.foe.mode, result: duel.result });
+  const tellDuel = () => onDuel?.(duel && { round: boutOf(), who: duel.who, me: duel.me.hp, foe: duel.foe.hp, stamina: Math.max(0, duel.foe.stamina), left: duel.left, clock: duel.clock, mode: duel.foe.mode, result: duel.result });
   function endDuel() {
-    const { result } = duel; duel = null; stage.group.removeFromParent(); placeZhou(); tellDuel(); nextLook = 0;
+    const { result } = duel; const spar = sparring; duel = null; sparring = false; stage.group.removeFromParent(); placeZhou(); tellDuel(); nextLook = 0;
+    if (spar) { setAction(result.win ? 'Practice bout won' : 'Practice bout lost'); runRival(rival.sparred(result.win)); return; }
     if (!result.win) setAction('Trial lost');
     else if (state.round === 'final') startAward(result.outcome);
     else { state.round = 'final'; setAction('Semi-final won'); openList(); }
@@ -334,9 +345,9 @@ export async function startFloor31Game(viewer, {
       if (e.push) ground.move(position, ...e.push);
       if (e.type === 'sand') stage.throwDust(position.x, position.z, [Math.sin(heading), Math.cos(heading)]);
       else if (e.type === 'blocked' || e.type === 'parried' || e.type === 'hit') stage.throwDust((position.x + duel.foe.x) / 2, (position.z + duel.foe.z) / 2, [0, 0], e.type === 'parried' ? 34 : 14);
-      if (e.type === 'end') { duelOver = 1.8; movement.clear(); if (!(e.win && state.round === 'final')) said(endLine(e, state.round)); } else if (lineOf(e.type, state.round) && !ATTACK_NAMES.has(e.type)) said(lineOf(e.type, state.round));   // the words about the winner come after the trophy
+      if (e.type === 'end') { duelOver = 1.8; movement.clear(); if (!(e.win && boutOf() === 'final')) said(endLine(e, boutOf())); } else if (lineOf(e.type, boutOf()) && !ATTACK_NAMES.has(e.type)) said(lineOf(e.type, boutOf()));   // the words about the winner come after the trophy
       if (e.type === 'turned') play.readyAgain();
-      if (e.type === 'windup' && lineOf(e.attack, state.round) && !warned.has(e.attack)) { warned.add(e.attack); said(lineOf(e.attack, state.round)); }   // Lin Mo calls it out the first time
+      if (e.type === 'windup' && lineOf(e.attack, boutOf()) && !warned.has(e.attack)) { warned.add(e.attack); said(lineOf(e.attack, boutOf())); }   // Lin Mo calls it out the first time
       onDuel?.({ event: e.type, n: e.n });
     }
     // nobody walks through him
@@ -410,7 +421,9 @@ export async function startFloor31Game(viewer, {
   /** Once in a while: what is there to do now? Returns whether the words have changed. */
   function findGoals() {
     const { me } = guide; const before = aimed?.text; const taken = new Set(goals.filter(({ sign }) => sign === '?').map(({ id }) => id));
-    goals = goalsOf({ guide: me, met: state.linmoSeen, outcome: state.outcome, round: state.round, night, iron, drain, spots: RUIN_STEPS });
+    const now = { come: '先別動，等他們蹲下來。', kneel: '用走的靠近，從後面出手。', fight: '彈反或閃開他的短刀，再出手。' }[ambush?.phase] ?? (ambush?.result === 'caught' ? '抓到他們了。' : null);
+    goals = goalsOf({ guide: me, met: state.linmoSeen, outcome: state.outcome, round: state.round, night, rival, iron, drain, spots: OUT_STEPS });
+    if (now) for (const goal of goals) if (goal.id === 'rival') goal.text = now;
     for (const { id, sign } of goals) if (!id.startsWith('main') && sign === '?' && !taken.has(id)) choice = id;   // a quest just taken is the one the player wants
     if (!goals.some(({ id, sign }) => id === choice && sign === '?')) choice = choice === 'main' ? 'main' : null;
     aimed = followed(goals, choice); if (aimed) { const spot = spotOf(aimed); sees = !!spot?.head && Math.hypot(spot.x - position.x, spot.z - position.z) < 28 && ground.sight(camera.position, { x: spot.x, y: spot.y + 2.2, z: spot.z }) === 1; }
@@ -431,7 +444,7 @@ export async function startFloor31Game(viewer, {
   }
   const onView = new THREE.Vector3(); const onBody = guideBody.group.position;   // where he is drawn: on steps that is softer than guide.me
   function showGoals(dt) {
-    const quiet = !!duel || busy || film !== null || hero !== null || !!board || night.occupied || !!isMenuOpen?.();
+    const quiet = !!duel || !!ambush || busy || film !== null || hero !== null || !!board || talking() || !!isMenuOpen?.();
     const here = room ? room.door.room : null; marks.update(dt, quiet && !(busy && !list && !board && film === null && hero === null && !award) ? [] : goals.filter(({ head, room: id }) => head && id === here).map((goal) => (goal.head === guide.me ? { sign: goal.sign, head: onBody, walks: guide.me.pace > 0.25 } : goal)), camera, !!calm?.());
     const spot = !quiet && aimed ? spotOf(aimed) : null; const far = spot ? Math.hypot(spot.x - position.x, spot.z - position.z) : 0;
     showMap(dt, quiet, spot, far);
@@ -466,7 +479,7 @@ export async function startFloor31Game(viewer, {
   }
   /** T: the way on the small map, until one has arrived or presses it again; and the goal in the picture for some seconds. */
   function showWay() {
-    if (busy || duel || night.occupied || isMenuOpen?.()) return false;
+    if (busy || duel || talking() || isMenuOpen?.()) return false;
     findGoals(); const spot = aimed && spotOf(aimed);
     if (!spot) { onDialogue?.('現在沒有一定要去的地方。打開地圖，看看哪裡有「!」。'); return false; }
     if (Math.hypot(spot.x - position.x, spot.z - position.z) < 2) return false;
@@ -653,10 +666,66 @@ export async function startFloor31Game(viewer, {
     if (room?.interior.machine?.visit?.(position, ground)) ground.setPeople(room.interior.obstacles());   // a guest of the inn has sat down or got up
   }
 
+  // ---------- Zhou Yi's first quest: quests/rival-quest.js, the ambush in quests/ambush.js ----------
+
+  const WOOD_NEAR = 70; const BLOW = { reach: 3.4, half: 1.2 };
+  /** Those at the split cedar are made when the player comes near them for the first time. */
+  function loadWood() { wood ??= { stage: null, ready: createWoodStage(createTrainingSword).then(async (made) => { await viewer.prepare(made.group); if (disposed) { disposeObjectResources(made.group); return; } wood.stage = made; viewer.getScene().add(made.group); }).catch((error) => { console.error('Floor 31: the people in the wood are missing.', error); wood = null; }) }; return wood.ready; }
+  function runRival(events) {
+    for (const e of events) {
+      if (e.type === 'say') onDialogue?.(e.text);
+      else if (e.type === 'ask') { onChoice?.({ text: e.text, options: e.options }); play.clear(); }
+      else if (e.type === 'answered') onChoice?.(null);
+      else if (e.type === 'pay') { state.col -= e.col; owed.spend += e.col; }
+      else if (e.type === 'prize') { state.col += RIVAL_REWARDS[e.ending].col; state.earned = true; owed.rival = e.ending; }
+      else if (e.type === 'moved') goThrough(placeZhou);   // nobody sees him vanish
+      else if (e.type === 'spar') startDuel(true);
+      else if (e.type === 'hide') lieInWait();
+    }
+    if (!events.length) return;
+    state.rival = rival.stage; emitState(); nextLook = 0;
+  }
+  const inWood = () => !room && !duel && wood?.stage && (ambush ? !ambush.result : rival.waits && Math.hypot(position.x - ZHOU_WOOD.x, position.z - ZHOU_WOOD.z) < BLOW.reach);
+  /** Whoever strikes at somebody there turns to them. */
+  function faceWood() {
+    if (!inWood()) return; const [to] = ambush ? ambush.men.filter(({ mode }) => mode !== 'down').sort((a, b) => Math.hypot(a.x - position.x, a.z - position.z) - Math.hypot(b.x - position.x, b.z - position.z)) : [ZHOU_WOOD];
+    if (Math.hypot(to.x - position.x, to.z - position.z) < BLOW.reach) heading = Math.atan2(to.x - position.x, to.z - position.z);
+  }
+  function strikeWood(skill) {
+    if (!inWood()) return;
+    if (ambush) { tellAmbush(ambush.strike({ x: position.x, z: position.z, heading })); return; }
+    if (!wood.stage.ready) return; wood.stage.blow(position); feel.setReducedMotion(!!calm?.()); if (!calm?.()) feel.emit('hit'); runRival(rival.struck(skill));
+  }
+  function lieInWait() {
+    goThrough(async () => {
+      await loadWood(); if (disposed || !wood) return; Object.assign(position, town.near(HIDE.x, HIDE.z, 0, 1.5)); heading = Math.atan2(CEDAR.x - position.x, CEDAR.z - position.z); look.yaw = heading + Math.PI + BESIDE; look.pitch = 0.3; turnedAt = -Infinity;
+      ambush = createAmbush(); ambush.after = 0; onDialogue?.(AMBUSH_LINES.hide);
+    });
+    setAction('In hiding');
+  }
+  function tellAmbush(events) {
+    for (const e of events) {
+      if (AMBUSH_LINES[e.type]) onDialogue?.(AMBUSH_LINES[e.type]);
+      if (['felled', 'parried', 'blocked'].includes(e.type) || e.how === 'hurt') { feel.setReducedMotion(!!calm?.()); if (!calm?.()) feel.emit(e.how === 'hurt' ? 'hurt' : e.type === 'blocked' ? 'hit' : 'heavy'); }
+      if (e.type === 'end') { ambush.after = e.how === 'caught' ? 1.6 : 2.4; if (e.how !== 'caught') onDialogue?.(AMBUSH_LINES[e.how]); }
+    }
+  }
+  function moveRival(dt) {
+    if (!room && rival.target && Math.hypot(position.x - CEDAR.x, position.z - CEDAR.z) < WOOD_NEAR) loadWood();
+    if (!busy) {
+      if (rival.asking && Math.hypot(position.x - ZHOU_WOOD.x, position.z - ZHOU_WOOD.z) > TALK_REACH + 0.8) runRival(rival.walkOff());
+      runRival(rival.tick(dt));
+      if (ambush?.result) { tellAmbush(ambush.tick(dt, position)); if ((ambush.after -= dt) <= 0) { const caught = ambush.result === 'caught'; goThrough(() => { ambush = null; placeZhou(); if (caught) runRival(rival.caught()); }); } }
+      else if (ambush) tellAmbush(ambush.tick(dt, { x: position.x, z: position.z, running: pace > WALK_SPEED + 0.8, parry: play.parrying, dodge: performance.now() < dodgeUntil }));
+    }
+    if (!room && wood?.stage) wood.stage.update(dt, { quest: rival, ambush, me: position, height: (x, z) => town.near(x, z, 0, 0.8)?.y ?? 0 });
+  }
+
   function interact() {
     if (disposed || busy || !target) return false;
     const { kind, door } = target;
     if (kind === 'night') { runNight(night.next()); return true; }
+    if (kind === 'rival') { runRival(rival.next()); return true; }
     if (kind === 'use') { target.thing.use(); setTarget(null); nextLook = 0; return true; }
     if (kind === 'step') { doStep(target.step); return true; }
     if (kind === 'bridge') { workBridge(target.end); return true; }
@@ -687,6 +756,7 @@ export async function startFloor31Game(viewer, {
   // A step of the tunnel quest, see drain-quest.js.
   function doStep(step, quest = questOf(step)) {
     if (quest === night) { const { face } = room?.interior.steps.find((one) => one.step === step) ?? {}; talkTo = face ? { ...face, left: 0.9 } : null; runNight(night.use(step)); setTarget(null); nextLook = performance.now() + 500; return; }
+    if (quest === rival) { runRival(rival.use(step)); setTarget(null); nextLook = performance.now() + 500; return; }
     const { text, karma, action, passing, fire } = quest.use(step);
     state.morality += karma; state.quest = drain.stage;
     if (state.ironworks !== iron.stage) { state.ironworks = iron.stage; if (!room) placeZhou(); }
@@ -708,7 +778,8 @@ export async function startFloor31Game(viewer, {
     onPrompt?.(next && { kind: next.kind, zh: next.zh, en: next.en, press: next.press });
   }
   function findTarget() {
-    if (night.asking) return null;
+    if (night.asking || rival.asking || ambush) return null;
+    if (rival.speaking) return { key: 'rival', kind: 'rival', zh: '繼續' };
     if (night.speaking) return { key: 'night', kind: 'night', zh: '繼續' };
     if (night.stage === 'visit') return null;
     if (duel) return duel.sandReady ? { key: 'sand', kind: 'sand', press: 'G', zh: '踢起黃土遮他的眼（下三濫）' } : null;
@@ -727,9 +798,9 @@ export async function startFloor31Game(viewer, {
     const { me } = guide; const beside = Math.hypot(position.x - me.x, position.z - me.z) < TALK_REACH && Math.abs(position.y - me.y) < 1.5;
     if (beside && guide.prompt) return { key: `guide-${guide.prompt}`, kind: 'guide', zh: guide.prompt };
     if (beside && me.mode === 'host') return state.linmoSeen && !state.outcome ? { key: `duel-${state.round}`, kind: 'duel', zh: `準備${ROUNDS[state.round].zh}` } : { key: 'linmo', kind: 'talk', zh: '與林默交談', en: 'Talk to Lin Mo' };
-    let task = null; let gap = DOOR_REACH;
-    for (const spot of RUIN_STEPS) { if (spot.step === 'zhou' && !state.outcome) continue;   // first he fights in the trial
-      const far = Math.hypot(position.x - spot.x, position.z - spot.z); const label = far < gap && Math.abs(position.y - spot.y) < 1.5 && iron.label(spot.step); if (label) { gap = far; task = { key: label.en, kind: 'step', step: spot.step, ...label }; } }
+    let task = null; let gap = Infinity;
+    for (const spot of OUT_STEPS) {
+      const far = Math.hypot(position.x - spot.x, position.z - spot.z); const label = far < Math.min(gap, spot.reach ?? DOOR_REACH) && Math.abs(position.y - spot.y) < 1.5 && (rival.has(spot.step) ? rival : iron.has(spot.step) ? iron : null)?.label(spot.step); if (label) { gap = far; task = { key: label.en, kind: 'step', step: spot.step, ...label }; } }
     if (task) return task;
     const post = bridge.spots.find((spot) => Math.hypot(position.x - spot.x, position.z - spot.z) < DOOR_REACH && Math.abs(position.y - spot.y) < 1.2);
     const words = post && bridgeLabel(post.end, bridge.lift.state);
@@ -817,7 +888,7 @@ export async function startFloor31Game(viewer, {
     if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') { held.run = true; return; }
     if (event.code === 'Space' && onButton) return;
     const action = { Space: dodge, KeyF: () => { if (target?.kind !== 'sand') interact(); }, KeyG: throwSand, KeyT: showWay, KeyM: () => onMenu?.('profile'), KeyK: () => onMenu?.('skills'), KeyJ: () => onMenu?.('journal') }[event.code];
-    const answer = night.asking && /^(?:Digit|Numpad)[1-9]$/.test(event.code) ? Number(event.code.at(-1)) - 1 : null;
+    const answer = (night.asking || rival.asking) && /^(?:Digit|Numpad)[1-9]$/.test(event.code) ? Number(event.code.at(-1)) - 1 : null;
     if (answer !== null) { event.preventDefault(); if (!event.repeat) choose(answer); return; }
     const skill = action ? null : skills.readSlot(event.code);
     if (!action && skill == null) return;
@@ -825,7 +896,7 @@ export async function startFloor31Game(viewer, {
     if (!event.repeat) { if (action) action(); else useSkill(skill); }
   }
   /** Give answer number `n` (from 0) to what onChoice asked. */
-  function choose(n) { if (busy || isMenuOpen?.() || !night.asking) return false; runNight(night.choose(n)); return true; }
+  function choose(n) { if (busy || isMenuOpen?.()) return false; if (rival.asking) { runRival(rival.choose(n)); return true; } if (!night.asking) return false; runNight(night.choose(n)); return true; }
   function onKeyUp(event) {
     if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') held.run = false;
     movement.delete(KEYS[event.code]);
@@ -1025,7 +1096,7 @@ export async function startFloor31Game(viewer, {
       if (!room) { const next = findPlace(); if (next !== place || nextLook === 0) { place = next; onPlace?.(place, null); } }
     }
     if (!room) moveGuide(dt);
-    if (!paused && film === null) moveNight(dt);
+    if (!paused && film === null) { moveNight(dt); moveRival(dt); }
     guideBody.group.visible = !room && (!!award || !blocksView(guide.me));
     if (!busy) { bounceOff(z0); meetTraps(now); takeStairs(); }
     placeCamera(dt); was.x = position.x; was.z = position.z;
@@ -1047,6 +1118,7 @@ export async function startFloor31Game(viewer, {
     player.removeFromParent();
     if (stage) { stage.group.removeFromParent(); disposeObjectResources(stage.group); }
     duel = null; onDuel?.(null); viewer.showPeople('zhou-arena', true); viewer.showPeople('arena_floor', true); viewer.showPeople('arena_line', false); viewer.showPeople('linmo', true);
+    ambush = null; if (wood?.stage) { wood.stage.group.removeFromParent(); disposeObjectResources(wood.stage.group); }
     guideBody.group.removeFromParent(); disposeObjectResources(guideBody.group); guests.clear(); onChoice?.(null);
     if (film !== null || hero !== null || award) onFilm?.(null);
     if (award) { award.made.group.removeFromParent(); viewer.cheer(0); } awardStage?.then((made) => made.own.forEach(disposeObjectResources), () => {}); if (list) onList?.(null); onWay?.(null);
@@ -1097,7 +1169,7 @@ export async function startFloor31Game(viewer, {
     },
     getPlace: () => place ?? findPlace(),
     /** Test helpers: the ground and the doors as the player meets them, and a jump to any free spot. */
-    debug: { zones: () => viewer.getPeople().map((p) => p.zone), settleTrial, resetTrial() { state.outcome = null; state.round = 'semi'; }, duel: () => duel, startDuel, round(name) { state.round = name; }, startAward, award: () => award && { t: award.t, shot: award.shot?.id, long: award.shots.reduce((sum, { time }) => sum + time, 0) }, goals: () => goals, lead: () => aimed, spotOf, route: () => route, marks, guide, night, guest: () => guests.now && { x: guests.now.x, z: guests.now.z, at: guests.now.at }, room: () => room, enter(id) { const door = doors.find((one) => one.room === id); goThrough(() => goInside(door)); }, film: () => film, hero: () => hero, board: () => board && { ...board }, town, doors, ground: () => ground, camera: look, jump(x, z, y = 0) { const spot = ground.near(x, z, y, 3); if (spot) Object.assign(position, spot); return spot; } },
+    debug: { zones: () => viewer.getPeople().map((p) => p.zone), settleTrial, resetTrial() { state.outcome = null; state.round = 'semi'; }, duel: () => duel, startDuel, round(name) { state.round = name; }, startAward, award: () => award && { t: award.t, shot: award.shot?.id, long: award.shots.reduce((sum, { time }) => sum + time, 0) }, goals: () => goals, lead: () => aimed, spotOf, route: () => route, marks, guide, night, rival, ambush: () => ambush, wood: () => wood?.stage ?? null, guest: () => guests.now && { x: guests.now.x, z: guests.now.z, at: guests.now.at }, room: () => room, enter(id) { const door = doors.find((one) => one.room === id); goThrough(() => goInside(door)); }, film: () => film, hero: () => hero, board: () => board && { ...board }, town, doors, ground: () => ground, camera: look, jump(x, z, y = 0) { const spot = ground.near(x, z, y, 3); if (spot) Object.assign(position, spot); return spot; } },
     dispose,
   };
 }

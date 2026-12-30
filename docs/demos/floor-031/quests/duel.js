@@ -20,6 +20,8 @@ export const ATTACKS = {
  * `guards`: how often he meets a blow with his sword; `holds`: how often he holds the lunge back; `sand`: may one throw some at him? Only the final counts for the player's name, so not before it. */
 export const OPPONENTS = {
   zhou: { zh: '周翊', level: 47, who: 'traveller', slow: 1, rests: 1, harm: 1, takes: 1, guards: 0.65, holds: 0.3, sand: true },
+  // the same man once more, for practice (rival-quest.js): an honest bout, no sand
+  partner: { zh: '周翊', level: 47, who: 'traveller', slow: 1, rests: 1, harm: 1, takes: 1, guards: 0.65, holds: 0.3, sand: false },
   // strong and slow: he teaches the parry, and from half his strength on the double one. No sweep.
   shi: { zh: '石磊', level: 46, who: 'smith', slow: 1.4, rests: 1.4, harm: 1.05, takes: 1.1, guards: 0.45, holds: 0, sand: false, simple: true },
 };
@@ -175,6 +177,8 @@ export const SEMI_LINES = {
   won: '林默：「贏了！你進決賽了。休息一下，準備好了再跟我說一聲。」',
   lostHp: '林默：「你的血量剩三成，這場輸了。不要急，等地上的橘色填滿再彈反。隨時可以再來。」',
 };
+/** The words of the bout with Zhou Yi in his own quest; Lin Mo is not the referee there. */
+export const SPAR_LINES = { begin: '周翊舉起木劍：「請指教！」', first: '周翊：「注意，是二連斬！」', sweep: '周翊：「這招擋不住，往後退！」', won: '周翊放下木劍，喘著氣笑了。', lostHp: '周翊：「這場是我贏了。再來一次吧，我等你。」', lostOut: '周翊：「你踩出白線了。再來一次吧，我等你。」', lostTime: '周翊：「時間到了，不分勝負。再來一次吧。」' };
 /** What is said about `key` in this round, or undefined. */
-export const lineOf = (key, round = 'final') => (round === 'semi' ? SEMI_LINES[key] : undefined) ?? DUEL_LINES[key];
-export const endLine = ({ win, by, outcome }, round = 'final') => lineOf(win ? (round === 'semi' ? 'won' : outcome) : { hp: 'lostHp', out: 'lostOut', time: 'lostTime' }[by], round);
+export const lineOf = (key, round = 'final') => ({ semi: SEMI_LINES, spar: SPAR_LINES }[round]?.[key]) ?? DUEL_LINES[key];
+export const endLine = ({ win, by, outcome }, round = 'final') => lineOf(win ? (round === 'final' ? outcome : 'won') : { hp: 'lostHp', out: 'lostOut', time: 'lostTime' }[by], round);

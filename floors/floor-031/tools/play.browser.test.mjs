@@ -214,6 +214,8 @@ try {
     assert.equal(await page(`window.__FLOOR31_GAME__.debug.settleTrial('dirty')`), false, 'a second result must change nothing');
     // 2026-12-30: Lin Mo asks where the winner wants to sleep; here the inn, by its key.
     await until(`!document.getElementById('choice').hidden`, 'Lin Mo to ask about the night', 20); assert.match(await page(`document.getElementById('choice').textContent`), /灰石旅宿.*要塞景觀上房.*貧民窟通鋪.*城外營地/); await wait(150); await press('Digit1'); await until(`document.getElementById('choice').hidden`, 'the inn to be taken'); assert.equal((await game('getState()')).lodging, 'inn');
+    // 2026-12-30: Zhou Yi's first quest is on offer now, and the ironworks one waits for it.
+    assert.deepEqual((await game('getState()')).goals.filter(({ id }) => ['rival', 'iron'].includes(id)).map(({ id, sign }) => id + sign), ['rival!']);
     await press('KeyJ'); await until(`document.querySelector('dialog[open]')?.textContent.includes('已完成')`, 'the journal to say it is done');
     await press('Escape'); await until(`!document.querySelector('dialog[open]')`, 'the journal to close');
   });
