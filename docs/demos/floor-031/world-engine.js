@@ -25,6 +25,7 @@ import { createForestFloor } from './assets/vegetation/forest-floor.js';
 import { createVillagers } from './villagers.js';
 import { createSmoke } from './assets/materials/smoke.js';
 import { CAMP, createMudGround, FOREST_ROADS, roadGap, YARDS } from './assets/materials/mud-ground.js';
+import { letteringMaterial } from './assets/architecture/signpost.js';
 import { drawRoadside, drawTownGate, WING } from './assets/architecture/east-gate.js';
 import { arenaDoors, clearBakedArena, createArenaFloor, crestCloth, drawArena, drawCitadelBanners, seatSpectator } from './assets/architecture/town-arena.js';
 import { drawMarket, marketPeople, marketQuarters } from './assets/architecture/town-market.js';
@@ -100,7 +101,7 @@ function placeBuildings(townRoot, scene, contract) {
   const landmarkSmoke = [];
   const placed = [];
   const doors = [];            // [position, outward direction, room, variant]
-  const material = createTownMaterials({ crestcloth: crestCloth, clothwash: () => { material('cloth'); return washingMaterial(); } });   // `cloth` first: the surfaces draw their random numbers in turn
+  const material = createTownMaterials({ lettering: letteringMaterial, crestcloth: crestCloth, clothwash: () => { material('cloth'); return washingMaterial(); } });   // `cloth` first: the surfaces draw their random numbers in turn
   const { houses } = contract.data.town;
   const taken = new Map();   // house index -> landmark id
   for (const id of Object.keys(BUILDINGS)) {
@@ -541,6 +542,7 @@ export function startFloor31Viewer(canvas, ui = {}) {
   /** Make the shaders of the room just opened while the screen is still dark. Call it when everybody is in; drawing starts after it. */
   async function roomReady() {
     const room = warming;
+    if (!interior) await calmSky();
     if (!room) return;
     try { await renderer.compileAsync(room.scene, camera); } catch (error) { console.warn('Floor 31 room shaders were not prepared.', error); }
     if (warming === room) warming = null;
@@ -589,6 +591,15 @@ export function startFloor31Viewer(canvas, ui = {}) {
     } catch (error) { console.warn('Floor 31 shaders were not prepared; they are made when first drawn.', error); }
     preparing = false;
     budget.reset(); floorSky.watchSpeed();
+  }
+
+  /** The sky wants less detail because the computer is slow. That makes shaders anew, so it waits for a moment when the screen is dark; see sky.js. */
+  async function calmSky() {
+    if (preparing || disposed || !floorSky.stepDown()) return;
+    preparing = true;
+    try { await Promise.all(scene.children.filter((part) => !part.isLight).map(prepare)); } finally { preparing = false; }
+    for (let i = 0; i < 2 && !disposed; i++) await new Promise((done) => { requestAnimationFrame(done); setTimeout(done, 200); });   // the first pictures make the rest, still in the dark
+    budget.reset();
   }
 
   // Overview frames the town and citadel, not the 460 m grass apron around them.

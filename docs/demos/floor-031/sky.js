@@ -37,6 +37,8 @@ export function createFloorSky({ renderer, scene, camera, weather }) {
   const clock = new AincradClock();
   const sky = new AincradSky({ renderer, scene, camera, preset: skyPreset(weather), quality: 'auto', autoQuality: false });   // see watchSpeed
   sky.envIntensity = 0.55; sky.envHemiShare = 0.62;        // the stone of the town is pale: less of the sky's own light, more of the soft one
+  // The sky lowers its own detail on a slow computer by calling setQuality(). In the middle of a walk that stops the picture for seconds: keep the wish until stepDown().
+  const change = sky.setQuality.bind(sky); let wish = null; sky.setQuality = (tier) => { wish = tier; };
   const steel = createFarSteel(); scene.add(steel.mesh);
   const light = { way: new THREE.Vector3(0, 1, 0), color: new THREE.Color(), intensity: 1, night: 0 };
   const aim = new THREE.Vector3();
@@ -68,11 +70,13 @@ export function createFloorSky({ renderer, scene, camera, weather }) {
     /** `choice` of the settings page: auto, detail or smooth. */
     setQuality(choice) {
       const tier = TIERS[choice];
-      chosen = !!tier; sky.setQuality(tier ?? detectQuality(renderer)); sky.setAutoQuality(!chosen);
+      chosen = !!tier; wish = null; change(tier ?? detectQuality(renderer)); sky.setAutoQuality(!chosen);
     },
     /** From now on let the sky judge how fast the computer is, unless the player has chosen. Not while the floor loads: it would take that for a
-     *  slow computer, and every step down makes its shaders anew, a stop of five seconds. */
+     *  slow computer; the step itself waits for stepDown(). */
     watchSpeed() { if (!chosen) sky.setAutoQuality(true); },
+    /** Do what the sky has asked for meanwhile; true when its shaders must be made anew. Only while the screen is dark. */
+    stepDown() { if (!wish || wish === sky.qualityName) return false; change(wish); wish = null; return true; },
     dispose() { steel.mesh.removeFromParent(); steel.mesh.geometry.dispose(); steel.mesh.material.dispose(); sky.dispose(); },
   };
   api.setWeather(weather);

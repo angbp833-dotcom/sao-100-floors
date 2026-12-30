@@ -661,7 +661,7 @@ export async function startFloor31Game(viewer, {
     if (busy) return;
     const { spot } = night;      // a talk downstairs ends when the player walks off
     if (spot && night.stage !== 'visit') { const at = spot === 'linmo' ? guide.me : spot === 'bed' && !room ? CAMP_REST : room?.interior.steps.find((one) => one.step === spot); if (!at || Math.hypot(position.x - at.x, position.z - at.z) > (spot === 'linmo' ? CALLS_FROM + 1 : TALK_REACH + 0.8)) runNight(night.walkOff()); }
-    if (!room && guests.now?.came && night.stage === 'visit') { const { x, z } = guests.now; const d = Math.hypot(position.x - x, position.z - z); if (d > 4) ground.move(position, ((x - position.x) / d) * (d - 4), ((z - position.z) / d) * (d - 4)); }   // no door to keep one in: nobody walks off in the middle of a visit
+    if (!room && guests.now?.came && !guests.now.way && night.stage === 'visit') { const { x, z } = guests.now; const d = Math.hypot(position.x - x, position.z - z); if (d > 4) ground.move(position, ((x - position.x) / d) * (d - 4), ((z - position.z) / d) * (d - 4)); }   // no door to keep one in: nobody walks off in the middle of a visit; a visitor who leaves takes nobody along
     if (!room && night.dark && !guests.now && whereToSleep() !== 'camp') runNight(night.leaveRoom());   // walked away from the camp
     runNight(night.tick(dt)); if (!busy) moveGuest(dt);
     if (room?.interior.machine?.visit?.(position, ground)) ground.setPeople(room.interior.obstacles());   // a guest of the inn has sat down or got up

@@ -4,6 +4,7 @@
  * the meadows. Every draw function takes a builder from building-kit.js. Units: metres; the grass is at y = -0.1.
  */
 import * as THREE from 'three';
+import { signpost } from '../architecture/signpost.js';
 import { inLake, shore } from './citadel-island.js';
 import { hangBanner } from '../../rooms/interiors.js';
 import { inMine } from './mithril-mine.js';
@@ -88,7 +89,7 @@ function forecourt(kit) {
   for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI; if (Math.abs(a - 0.95) < 0.17 || Math.abs(a - 2.68) < 0.12 || Math.abs(a - 1.83) < 0.13) continue; kit.box('stone', [(Math.PI * r) / n - 0.05, 0.3, 0.42], [Math.cos(a) * r, -0.05, Math.sin(a) * r], [0, Math.PI / 2 - a, 0]); }
   kit.within(move(9.4, 0, 3.4, -0.5), () => cart(kit)); kit.barrel(-9.5, 2.6, 1); kit.barrel(-10.3, 3.2, 0.95); kit.crate(-8.6, 0, 3.2, 0.75, 0.4);
   // the gaps in the kerb are for the roads; signpost where the loggers' road leaves
-  kit.box('timber', [0.2, 3, 0.2], [4.4, 1.4, 15.9]); kit.box('plank', [1.6, 0.3, 0.08], [5.1, 2.4, 15.96], [0, -0.35, 0.03]); kit.box('plank', [1.3, 0.28, 0.08], [3.9, 2, 16], [0, 0.6, -0.04]);
+  signpost(kit, 4.4, 15.9, [['伐木營地', 1, -0.35], ['商隊停車場', -1, 0.3]]);
 }
 /** Banner of the two crests on a pole, or a fire on a pedestal. */
 function crestPole(kit, half) {

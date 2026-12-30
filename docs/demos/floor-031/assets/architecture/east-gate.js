@@ -5,6 +5,7 @@
  * Local frame: metres, x along the wall, +z = outside. The gate stands on the wall line; ground at y = 0, wall top at 9.
  */
 import * as THREE from 'three';
+import { signpost } from './signpost.js';
 import { archPanel, battlement, brazier, bars, cart, chain, move, voussoirs, weaponRack } from './stonework.js';
 
 export const WING = 27.6;       // half the length between the corner towers
@@ -108,9 +109,8 @@ function watchPost(kit) {
 export function drawRoadside(kit) {
   kit.within(move(9.6, -0.05, 2.6), () => weaponRack(kit, 'poles', 1.8));
   kit.within(move(14.5, -0.1, 5.4, 1.9), () => cart(kit));
-  // signpost at the fork
-  kit.box('timber', [0.2, 3.1, 0.2], [6.2, 1.4, 11]);
-  kit.box('plank', [1.7, 0.32, 0.08], [7.0, 2.5, 11.05], [0, 0.25, 0.03]); kit.box('plank', [1.4, 0.28, 0.08], [5.6, 2.05, 11.08], [0, -0.5, -0.04]);
+  // where the road to the mine and the one through the wood part
+  signpost(kit, 6.2, 11, [['秘銀礦谷', 1, 0.25], ['雲海瞭望台', -1, 0.35]]);
   kit.barrel(9.4, 10.6, 1); kit.barrel(10.3, 11.1, 0.95); kit.crate(8.4, -0.05, 11.7, 0.75, 0.3); kit.crate(11.4, -0.05, 10.2, 0.6, -0.4);
   if (kit.detail) for (let i = 0; i < 46; i++) { const r = 0.07 + kit.rng() ** 3 * 0.5; kit.push('plaster', new THREE.IcosahedronGeometry(r, 0), [(kit.rng() - 0.5) * 40, -0.1 + r * 0.2, 4 + kit.rng() * 9], [kit.rng() * 3, kit.rng() * 3, 0]); }
 }
